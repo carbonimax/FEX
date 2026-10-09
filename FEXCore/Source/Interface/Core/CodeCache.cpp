@@ -617,6 +617,8 @@ bool CodeCache::ApplyPackedCodeRelocations(uint64_t GuestEntry, std::span<std::b
 
 bool CodeCache::ApplyCodeRelocations(uint64_t GuestEntry, std::span<std::byte> Code,
                                      std::span<const FEXCore::CPU::Relocation> EntryRelocations, bool ForStorage) {
+  // Callers may relocate a live MAP_JIT code buffer in place.
+  ARMEmitter::Buffer::ScopedCodeWrite CodeWrite;
   CPU::Arm64Emitter Emitter(&CTX, Code.data(), Code.size_bytes());
   for (size_t j = 0; j < EntryRelocations.size(); ++j) {
     const FEXCore::CPU::Relocation& Reloc = EntryRelocations[j];
@@ -963,8 +965,10 @@ void CodeCache::FinalizeCodePages(MappedCodeCacheFile& Code, std::span<std::byte
     ERROR_AND_DIE_FMT("Failed to allocate {} bytes of staging memory for code-cache finalization", Size);
   }
 
-  // Copy code from the cache file to the staging buffer
+  // Copy code from the cache file to the staging buffer (executable allocation, hence MAP_JIT on Darwin)
+  ARMEmitter::Buffer::ScopedCodeWrite StagingWrite;
   memcpy(Staging, Code.CodeBufferInFile.data() + StartOffset, Size);
+
 
   // Apply relocations
   auto StagingSpan = std::span {Staging, Size};
