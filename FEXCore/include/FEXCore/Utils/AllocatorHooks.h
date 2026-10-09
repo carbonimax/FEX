@@ -135,8 +135,17 @@ inline void VirtualFree(void* Ptr, size_t Size) {
   FEXCore::Allocator::munmap(Ptr, Size);
 }
 inline void VirtualDontNeed(void* Ptr, size_t Size, bool Recommit = true) {
+#ifdef __APPLE__
+  // Callers rely on Linux MADV_DONTNEED zero-fill; Darwin's keeps the contents. MADV_ZERO needs 16 KiB-aligned
+  // ranges, so fall back to clearing (callers only pass writable data here).
+  if (::madvise(Ptr, Size, MADV_ZERO) != 0) {
+    __builtin_memset(Ptr, 0, Size);
+  }
+#else
   ::madvise(reinterpret_cast<void*>(Ptr), Size, MADV_DONTNEED);
+#endif
 }
+
 inline bool VirtualProtect(void* Ptr, size_t Size, ProtectOptions options) {
   int prot {PROT_NONE};
   if ((options & ProtectOptions::Read) == ProtectOptions::Read) {
