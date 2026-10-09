@@ -8,7 +8,7 @@
 #include <mutex>
 #include <optional>
 #include <signal.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 #include <sys/syscall.h>
 #endif
 #include <unistd.h>
@@ -158,7 +158,14 @@ public:
   explicit ScopedSignalMasker(uint64_t Mask)
     : OriginalMask(0) {
     // Mask all signals, storing the original incoming mask
+#ifdef __APPLE__
+    // Darwin's sigset_t covers 32 signals with the same (signo - 1) bit layout.
+    sigset_t NewMask = static_cast<sigset_t>(Mask), OldMask {};
+    pthread_sigmask(SIG_SETMASK, &NewMask, &OldMask);
+    OriginalMask = OldMask;
+#else
     ::syscall(SYS_rt_sigprocmask, SIG_SETMASK, &Mask, &*OriginalMask, sizeof(*OriginalMask));
+#endif
   }
 
   // Move-only type
@@ -171,8 +178,14 @@ public:
 
   ~ScopedSignalMasker() {
     if (OriginalMask) {
+#ifdef __APPLE__
+      sigset_t Restore = static_cast<sigset_t>(*OriginalMask);
+      pthread_sigmask(SIG_SETMASK, &Restore, nullptr);
+#else
       ::syscall(SYS_rt_sigprocmask, SIG_SETMASK, &OriginalMask, nullptr, sizeof(*OriginalMask));
+#endif
     }
+
   }
 private:
   std::optional<uint64_t> OriginalMask {};

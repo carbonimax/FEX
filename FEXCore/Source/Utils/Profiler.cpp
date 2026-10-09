@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: MIT
 #include <cstdint>
 #include <fcntl.h>
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__) // Only the Linux GPUVIS backend needs these.
 #include <linux/magic.h>
+
 #include <sys/stat.h>
 #include <sys/vfs.h>
 #endif

@@ -5,7 +5,11 @@
 #include <chrono>
 #include <climits>
 #include <cstdint>
-#ifndef _WIN32
+#ifdef __APPLE__
+#include <cerrno>
+#include <os/os_sync_wait_on_address.h>
+#include <time.h>
+#elif !defined(_WIN32)
 #include <linux/futex.h>
 #include <sys/syscall.h>
 #else
@@ -37,6 +41,17 @@ public:
         return true;
       }
 
+#ifdef __APPLE__
+      // Same contract as FUTEX_WAIT with a relative timeout; Darwin rejects a zero timeout, so treat it as already expired.
+      const uint64_t TimeoutNS = Timeout ? Timeout->tv_sec * 1000000000ULL + Timeout->tv_nsec : 0;
+      if (Timeout && TimeoutNS == 0) {
+        return false;
+      }
+      int Result = Timeout ? os_sync_wait_on_address_with_timeout(&Mutex, Desired, sizeof(Mutex), OS_SYNC_WAIT_ON_ADDRESS_NONE,
+                                                                  OS_CLOCK_MACH_ABSOLUTE_TIME, TimeoutNS) :
+                             os_sync_wait_on_address(&Mutex, Desired, sizeof(Mutex), OS_SYNC_WAIT_ON_ADDRESS_NONE);
+
+#else
       constexpr int Op = FUTEX_WAIT | FUTEX_PRIVATE_FLAG;
       // WAIT will keep sleeping on the futex word while it is `val`
       int Result = ::syscall(SYS_futex, &Mutex, Op,
@@ -44,6 +59,7 @@ public:
                              Timeout, // Timeout/val2
                              nullptr, // Addr2
                              0);      // val3
+#endif
 
       if (Timeout && Result == -1 && errno == ETIMEDOUT) {
         return false;
@@ -80,6 +96,13 @@ private:
 
     // If the mutex was in an unsignaled state then signal
     if (Mutex.compare_exchange_strong(Expected, Desired)) {
+#ifdef __APPLE__
+      if (Waiters == 1) {
+        os_sync_wake_by_address_any(&Mutex, sizeof(Mutex), OS_SYNC_WAKE_BY_ADDRESS_NONE);
+      } else {
+        os_sync_wake_by_address_all(&Mutex, sizeof(Mutex), OS_SYNC_WAKE_BY_ADDRESS_NONE);
+      }
+#else
       constexpr int Op = FUTEX_WAKE | FUTEX_PRIVATE_FLAG;
 
       ::syscall(SYS_futex, &Mutex, Op,
@@ -87,6 +110,7 @@ private:
                 0,       // val2
                 &Mutex,  // Addr2 - Mutex to do the operation on
                 0);      // val3
+#endif
     }
   }
 };

@@ -978,7 +978,14 @@ void CodeCache::FinalizeCodePages(MappedCodeCacheFile& Code, std::span<std::byte
   // buffer onto the requested CodeBuffer window. MREMAP_DONTUNMAP is used to
   // leave the old VA range reserved so that we can cleanly deallocate it
   // through Allocator.
+#ifdef __APPLE__
+  // ponytail: Darwin has no mremap; the persistent code cache stays disabled there until a mach_vm_remap path exists.
+  void* RemapResult = MAP_FAILED;
+  errno = ENOTSUP;
+#else
   void* RemapResult = ::mremap(Staging, Size, Size, MREMAP_FIXED | MREMAP_MAYMOVE | MREMAP_DONTUNMAP, CodeRange.data());
+#endif
+
   if (RemapResult == MAP_FAILED) {
     ERROR_AND_DIE_FMT("{}: mremap failed: {}", __FUNCTION__, errno);
   }

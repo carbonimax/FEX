@@ -9,6 +9,10 @@
 #include <dirent.h>
 #include <fcntl.h>
 #include <unistd.h>
+#ifdef __APPLE__
+#include <ftw.h>
+#include <stdio.h>
+#endif
 #else
 #include <windows.h>
 #include <winnt.h>
@@ -24,8 +28,33 @@ extern "C" NTSTATUS RtlUnicodeToUTF8N(OUT PCHAR UTF8StringDestination, IN ULONG 
 #endif
 
 namespace FEXCore::FileUtils {
-#ifndef _WIN32
-static inline bool unlinkat(int fd, const char* path, bool dir) {
+#ifdef __APPLE__
+// Darwin has no getdents64: use the portable directory walkers instead.
+FEX_DEFAULT_VISIBILITY bool RecursiveRemoveDirectory(const fextl::string& Directory) {
+  auto RemoveEntry = [](const char* Path, const struct stat*, int, struct FTW*) {
+    return ::remove(Path);
+  };
+  return ::nftw(Directory.c_str(), RemoveEntry, 16, FTW_DEPTH | FTW_PHYS) == 0;
+}
+
+FEX_DEFAULT_VISIBILITY void WalkDirectory(std::string_view Directory,
+                                          fextl::move_only_function<void(std::string_view name, bool is_dir, const void* user_data)> Callback,
+                                          const void* user_data) {
+  DIR* Dir = ::opendir(fextl::string(Directory).c_str());
+  if (!Dir) {
+    return;
+  }
+  while (const auto* Entry = ::readdir(Dir)) {
+    std::string_view Name = Entry->d_name;
+    if (Name != "." && Name != "..") {
+      Callback(Name, Entry->d_type == DT_DIR, user_data);
+    }
+  }
+  ::closedir(Dir);
+}
+#elif !defined(_WIN32)
+static inline bool unlinkat(
+int fd, const char* path, bool dir) {
   if (::unlinkat(fd, path, dir ? AT_REMOVEDIR : 0) == -1) {
     return errno == ENOENT;
   }

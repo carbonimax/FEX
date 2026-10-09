@@ -4,6 +4,9 @@
 #include <cstdint>
 #include <cstring>
 #include <type_traits>
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
 
 namespace ARMEmitter {
 class Buffer {
@@ -65,6 +68,34 @@ public:
   static void ClearICache(void* Begin, std::size_t Length) {
     __builtin___clear_cache(static_cast<char*>(Begin), static_cast<char*>(Begin) + Length);
   }
+
+  // Darwin MAP_JIT pages are either writable or executable for the current thread (W^X).
+  // Hold this while writing executable memory; nesting is allowed. No-op elsewhere.
+  class ScopedCodeWrite final {
+  public:
+#ifdef __APPLE__
+    ScopedCodeWrite() {
+      if (Depth++ == 0) {
+        pthread_jit_write_protect_np(0);
+      }
+    }
+    ~ScopedCodeWrite() {
+      if (--Depth == 0) {
+        pthread_jit_write_protect_np(1);
+      }
+    }
+#else
+    ScopedCodeWrite() = default;
+#endif
+
+    ScopedCodeWrite(const ScopedCodeWrite&) = delete;
+    ScopedCodeWrite& operator=(const ScopedCodeWrite&) = delete;
+#ifdef __APPLE__
+  private:
+    static inline thread_local uint32_t Depth = 0;
+#endif
+  };
+
 
   size_t GetCursorOffset() const {
     return static_cast<size_t>(CurrentOffset - BufferBase);

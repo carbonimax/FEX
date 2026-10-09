@@ -58,6 +58,11 @@ static void* FEX_mmap(void* addr, size_t length, int prot, int flags, int fd, of
 }
 
 void VirtualName(const char* Name, void* Ptr, size_t Size) {
+#ifdef __APPLE__
+  // Darwin cannot name anonymous mappings.
+  return;
+
+#else
   static bool Supports {true};
   if (Supports) {
     auto Result = prctl(PR_SET_VMA, PR_SET_VMA_ANON_NAME, Ptr, Size, Name);
@@ -66,6 +71,7 @@ void VirtualName(const char* Name, void* Ptr, size_t Size) {
       Supports = false;
     }
   }
+#endif
 }
 
 static int FEX_munmap(void* addr, size_t length) {
@@ -120,7 +126,18 @@ FEX_DEFAULT_VISIBILITY size_t GetHostVABits() {
     // If this succeeds OR the page is reported as already existing,
     // we know we're in valid VA space. Otherwise, we must go lower.
     void* Addr = reinterpret_cast<void*>((1ULL << Bits) - FEXCore::Utils::FEX_PAGE_SIZE);
+#ifdef __APPLE__
+    // Darwin has no MAP_FIXED_NOREPLACE: probe with a hint and keep only an exact placement.
+    Addr = reinterpret_cast<void*>((1ULL << Bits) - getpagesize());
+    void* Ptr = ::mmap(Addr, getpagesize(), PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (Ptr != MAP_FAILED && Ptr != Addr) {
+      ::munmap(Ptr, getpagesize());
+      Ptr = MAP_FAILED;
+      errno = ENOMEM;
+    }
+#else
     void* Ptr = ::mmap(Addr, FEXCore::Utils::FEX_PAGE_SIZE, PROT_NONE, MAP_FIXED_NOREPLACE | MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+#endif
     if (Ptr != (void*)~0ULL) {
       ::munmap(Ptr, FEXCore::Utils::FEX_PAGE_SIZE);
     }
@@ -262,7 +279,12 @@ fextl::vector<MemoryRegion> StealMemoryRegion(uintptr_t Begin, uintptr_t End) {
   for (auto RegionIt = Regions.begin(); RegionIt != Regions.end(); ++RegionIt) {
     auto Alloc = ::mmap(RegionIt->Ptr, RegionIt->Size, PROT_NONE, MAP_ANONYMOUS | MAP_NORESERVE | MAP_PRIVATE | MAP_FIXED_NOREPLACE, -1, 0);
 
+#ifndef MADV_DONTDUMP // Darwin
+    SupportsDontDump = false;
+#define MADV_DONTDUMP 0
+#endif
     if (SupportsDontDump) {
+
       // Mark these regions as don't dump so that coredump doesn't try dumping large unmapped regions.
       // Ideally coredump would be smart enough to only dump resident pages, but here we are.
       auto Result = madvise(RegionIt->Ptr, RegionIt->Size, MADV_DONTDUMP);

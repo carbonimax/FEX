@@ -5,7 +5,7 @@ tags: backend|arm64
 $end_info$
 */
 
-#ifndef _WIN32
+#if !defined(_WIN32) && !defined(__APPLE__)
 #include <syscall.h>
 #endif
 
@@ -239,8 +239,12 @@ DEF_OP(ProcessorID) {
     // If on Windows and TPIDRRO isn't supported (like in wine), then this is a programming error.
     ERROR_AND_DIE_FMT("Unsupported");
   }
+#elif defined(__APPLE__)
+  // Darwin has no getcpu syscall (and `svc` takes its number in x16): report CPU 0, node 0.
+  LoadConstant(ARMEmitter::Size::i64Bit, GetReg(Node), 0);
 #else
   // We always need to spill x8 since we can't know if it is live at this SSA location
+
   uint32_t SpillMask = 1U << 8;
 
   // Ordering is incredibly important here
