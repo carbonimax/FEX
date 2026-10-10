@@ -38,6 +38,12 @@ namespace pmr {
     explicit named_monotonic_page_buffer_resource(const char* Name)
       : Name {Name} {}
 
+#ifdef __APPLE__
+    ~named_monotonic_page_buffer_resource() override {
+      release();
+    }
+#endif
+
     void release() noexcept {
       for (auto& Iter : Buffers) {
         FEXCore::Allocator::VirtualFree(Iter.Buffer, Iter.BufferSize);
