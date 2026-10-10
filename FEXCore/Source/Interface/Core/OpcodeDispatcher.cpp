@@ -62,6 +62,11 @@ void OpDispatchBuilder::SyscallOp(OpcodeArgs, bool IsSyscallInst) {
 }
 
 void OpDispatchBuilder::ThunkOp(OpcodeArgs) {
+  if (CTX->GuestMemoryBase != 0) {
+    // The SHA payload lives in guest memory; refuse before the compiler reads any byte of it.
+    _GuestMemoryRefuse();
+    return;
+  }
   const auto GPRSize = GetGPROpSize();
   uint8_t* sha256 = (uint8_t*)(Op->PC + 2);
 
