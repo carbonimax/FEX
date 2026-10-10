@@ -324,6 +324,20 @@ private:
   ARMEmitter::ExtendedMemOperand GenerateMemOperand(IR::OpSize AccessSize, ARMEmitter::Register Base, IR::OrderedNodeWrapper Offset,
                                                     IR::MemOffsetType OffsetType, uint8_t OffsetScale);
 
+  // A336/J5.1 guest memory bias (CTX->GuestMemoryBase != 0). Uses TMP1, and TMP2 when an offset is folded.
+  // Returns the register holding the host address of guest Base + Offset; traps (udf) when the guest address is out
+  // of the guest domain. With no bias, returns Base unchanged and emits nothing.
+  [[nodiscard]]
+  bool GuestBias() const;
+  void GuestToHost(ARMEmitter::Register Dst, ARMEmitter::Register Src, ARMEmitter::Register Check);
+  [[nodiscard]]
+  ARMEmitter::Register GuestAddress(IR::OpSize AccessSize, ARMEmitter::Register Base, IR::OrderedNodeWrapper Offset,
+                                    IR::MemOffsetType OffsetType, uint8_t OffsetScale);
+  [[nodiscard]]
+  ARMEmitter::Register GuestAddress(ARMEmitter::Register Base, int64_t Offset);
+  // Emits the trap for an IR memory family that the bias does not translate (never a raw host access).
+  void RefuseGuestMemoryOp();
+
   [[nodiscard]]
   ARMEmitter::Register ApplyMemOperand(IR::OpSize AccessSize, ARMEmitter::Register Base, ARMEmitter::Register Tmp,
                                        IR::OrderedNodeWrapper Offset, IR::MemOffsetType OffsetType, uint8_t OffsetScale);

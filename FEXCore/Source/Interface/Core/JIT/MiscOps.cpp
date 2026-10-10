@@ -352,7 +352,14 @@ DEF_OP(Yield) {
   yield();
 }
 
+DEF_OP(GuestMemoryRefuse) {
+  RefuseGuestMemoryOp();
+}
+
 DEF_OP(MonoBackpatcherWrite) {
+  if (GuestBias()) {
+    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+  }
   auto Op = IROp->C<IR::IROp_MonoBackpatcherWrite>();
 
   mov(ARMEmitter::Size::i64Bit, TMP3, GetReg(Op->Addr));

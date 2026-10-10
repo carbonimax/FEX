@@ -282,6 +282,11 @@
         "HasSideEffects": true,
         "DestSize": "OpSize::i64Bit"
       },
+      "GuestMemoryRefuse": {
+        "HasSideEffects": true,
+        "Desc": ["A336/J5.1: traps (udf GuestUnsupportedMarker) where an access to host memory would otherwise be",
+                 "translated by the guest memory bias (e.g. segment descriptor loads from the host GDT)"]
+      },
       "Yield": {
         "HasSideEffects": true,
         "Desc": ["This is a hint instruction that the CPU is likely to do a spin so it might want to pause to help out SMP",

@@ -93,6 +93,10 @@ bool Decoder::CheckRangeExecutable(uint64_t Address, uint64_t Size) {
   if (Address + Size < Address) {
     return false;
   }
+  // A336/J5.1: code outside the guest domain is never fetched through the bias.
+  if (CTX->GuestMemoryBase != 0 && ((Address + Size - 1) >> FEXCore::Context::Context::GuestDomainBits) != 0) {
+    return false;
+  }
 
   while (Address < ExecutableRangeBase || Address + Size > ExecutableRangeEnd) {
     auto RangeInfo = CTX->SyscallHandler->QueryGuestExecutableRange(Thread, Address);
@@ -1366,9 +1370,11 @@ const Decoder::DecodeStream Decoder::AdjustAddrForSpecialRegion(const uint8_t* _
     };
   }
 
+  // A336/J5.1: with a guest memory bias, guest code bytes live at RIP | GuestMemoryBase (RIP itself stays a guest
+  // address for range checks; CheckRangeExecutable refuses out-of-domain RIPs).
   return DecodeStream {
     .InstStream = _InstStream - EntryPoint + RIP,
-    .AdjustedInstStream = _InstStream - EntryPoint + RIP,
+    .AdjustedInstStream = reinterpret_cast<const uint8_t*>(reinterpret_cast<uintptr_t>(_InstStream - EntryPoint + RIP) | CTX->GuestMemoryBase),
   };
 }
 

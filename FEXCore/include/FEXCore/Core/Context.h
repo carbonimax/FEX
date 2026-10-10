@@ -175,6 +175,23 @@ public:
   FEX_DEFAULT_VISIBILITY virtual void EnableExitOnHLT() = 0;
 
   /**
+   * @brief Uniform guest-to-host address bias (A336/J5.1 prototype, single guest thread).
+   *
+   * With a non-zero Base, every guest memory access made by JIT code to guest address G goes to host address G | Base,
+   * after checking that G lies in the guest domain [0, 1 << GuestDomainBits); an out-of-domain access traps (udf
+   * GuestOutOfDomainMarker) instead of touching host memory. Instruction fetch reads guest code at RIP | Base. IR
+   * memory families that are not translated trap with GuestUnsupportedMarker. Base must be a power of two not below
+   * 1 << (GuestDomainBits + 1), so that OR equals addition and the bias is reversible. Set it before CreateThread;
+   * 0 (the default) leaves FEX unchanged (guest VA == host VA).
+   *
+   * @return false if Base is invalid (then nothing changes).
+   */
+  static constexpr unsigned GuestDomainBits = 40;
+  static constexpr uint32_t GuestOutOfDomainMarker = 0x4A35;
+  static constexpr uint32_t GuestUnsupportedMarker = 0x4A36;
+  FEX_DEFAULT_VISIBILITY virtual bool SetGuestMemoryBase(uint64_t Base) = 0;
+
+  /**
    * @brief Adds a new Thunk trampoline handler
    *
    * @param Entrypoint The guest PC that the custom thunk trampoline IR handler will be installed at.

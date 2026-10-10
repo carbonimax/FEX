@@ -21,6 +21,17 @@ DEF_OP(CASPair) {
   auto Desired0 = GetReg(Op->DesiredLo);
   auto Desired1 = GetReg(Op->DesiredHi);
   auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias()) {
+    // A336: TMP1/TMP2 serve unpaired Desired, TMP3/TMP4 unpaired results; translate through one the op leaves free.
+    const bool DesiredPaired = !(Desired1.Idx() != (Desired0.Idx() + 1) || Desired0.Idx() & 1);
+    const bool DstPaired = !(Dst1.Idx() != (Dst0.Idx() + 1) || Dst0.Idx() & 1);
+    if (!CTX->HostFeatures.SupportsAtomics || (!DesiredPaired && !DstPaired)) {
+      return RefuseGuestMemoryOp();
+    }
+    const auto Host = DesiredPaired ? TMP1 : TMP3;
+    GuestToHost(Host, MemSrc, Host);
+    MemSrc = Host;
+  }
 
   const auto EmitSize = IROp->ElementSize == IR::OpSize::i64Bit ? ARMEmitter::Size::i64Bit : ARMEmitter::Size::i32Bit;
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -99,7 +110,10 @@ DEF_OP(CAS) {
 
   auto Expected = GetReg(Op->Expected);
   auto Desired = GetReg(Op->Desired);
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Dst = GetReg(Node);
 
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -146,7 +160,10 @@ DEF_OP(AtomicSwap) {
                                                                                                                                  "d CAS "
                                                                                                                                  "size");
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
 
   const auto EmitSize = ConvertSize(IROp);
@@ -172,7 +189,10 @@ DEF_OP(AtomicFetchAdd) {
   const auto EmitSize = ConvertSize(IROp);
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
 
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -193,7 +213,10 @@ DEF_OP(AtomicFetchSub) {
   const auto EmitSize = ConvertSize(IROp);
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
 
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -215,7 +238,10 @@ DEF_OP(AtomicFetchAnd) {
   const auto EmitSize = ConvertSize(IROp);
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
 
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -237,7 +263,10 @@ DEF_OP(AtomicFetchCLR) {
   const auto EmitSize = ConvertSize(IROp);
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
 
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -258,7 +287,10 @@ DEF_OP(AtomicFetchOr) {
   const auto EmitSize = ConvertSize(IROp);
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
 
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -279,7 +311,10 @@ DEF_OP(AtomicFetchXor) {
   const auto EmitSize = ConvertSize(IROp);
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
 
   if (CTX->HostFeatures.SupportsAtomics) {
@@ -300,7 +335,10 @@ DEF_OP(AtomicFetchNeg) {
   const auto EmitSize = ConvertSize(IROp);
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
-  auto MemSrc = GetReg(Op->Addr);
+  if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
+    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+  }
+  auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
 
   if (CTX->HostFeatures.SupportsAtomics) {
     // Use a CAS loop to avoid needing to emulate unaligned LLSC atomics

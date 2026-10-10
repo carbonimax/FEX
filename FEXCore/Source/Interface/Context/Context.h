@@ -459,6 +459,17 @@ public:
     ExitOnHLT = true;
   }
 
+  bool SetGuestMemoryBase(uint64_t Base) override {
+    const bool Valid = Base == 0 || ((Base & (Base - 1)) == 0 && Base >= (1ULL << (GuestDomainBits + 1)) && Base < (1ULL << 47));
+    if (Valid) {
+      GuestMemoryBase = Base;
+    }
+    return Valid;
+  }
+
+  // A336/J5.1: guest-to-host bias, 0 = guest VA == host VA (see FEXCore::Context::Context::SetGuestMemoryBase).
+  uint64_t GuestMemoryBase {0};
+
   bool ExitOnHLTEnabled() const {
     return ExitOnHLT;
   }
