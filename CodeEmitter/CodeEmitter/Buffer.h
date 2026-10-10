@@ -6,6 +6,7 @@
 #include <type_traits>
 #ifdef __APPLE__
 #include <pthread.h>
+#include <signal.h>
 #endif
 
 namespace ARMEmitter {
@@ -74,7 +75,17 @@ public:
   class ScopedCodeWrite final {
   public:
 #ifdef __APPLE__
+    // Asynchronous signals stay blocked from before the first switch to write mode until execute mode is back, so a
+    // handler never runs (or runs JIT code) with this thread's MAP_JIT pages writable; the kernel delivers them after.
     ScopedCodeWrite() {
+      if (Depth == 0) {
+        sigset_t Async;
+        sigfillset(&Async);
+        for (int Sync : {SIGSEGV, SIGBUS, SIGILL, SIGFPE, SIGTRAP}) {
+          sigdelset(&Async, Sync);
+        }
+        pthread_sigmask(SIG_BLOCK, &Async, &SavedMask);
+      }
       if (Depth++ == 0) {
         pthread_jit_write_protect_np(0);
       }
@@ -82,7 +93,18 @@ public:
     ~ScopedCodeWrite() {
       if (--Depth == 0) {
         pthread_jit_write_protect_np(1);
+        pthread_sigmask(SIG_SETMASK, &SavedMask, nullptr);
       }
+    }
+    // Call on each thread before it can run JIT code or take a signal: allocates the lazily created Darwin TLV block
+    // (tlv_get_addr is not async-signal-safe on first use) and puts the thread in execute mode.
+    static void PrepareThread() {
+      Depth = 0;
+      sigemptyset(&SavedMask);
+      pthread_jit_write_protect_np(1);
+    }
+    static uint32_t CurrentDepth() {
+      return Depth;
     }
 #else
     ScopedCodeWrite() = default;
@@ -93,6 +115,7 @@ public:
 #ifdef __APPLE__
   private:
     static inline thread_local uint32_t Depth = 0;
+    static inline thread_local sigset_t SavedMask {};
 #endif
   };
 
