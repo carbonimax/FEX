@@ -788,7 +788,8 @@ DEF_OP(LoadMem) {
 
 DEF_OP(LoadMemPair) {
   const auto Op = IROp->C<IR::IROp_LoadMemPair>();
-  const auto Addr = GuestAddress(GetReg(Op->Addr), Op->Offset);
+  // Pair IR stores signed displacements in a u32 field; preserve their sign before adding the guest bias.
+  const auto Addr = GuestAddress(GetReg(Op->Addr), static_cast<int32_t>(Op->Offset));
   const int64_t PairOffset = GuestBias() ? 0 : Op->Offset;
 
   if (Op->Class == IR::RegClass::GPR) {
@@ -1895,7 +1896,7 @@ DEF_OP(LoadMemX87SVEOptPredicate) {
 DEF_OP(StoreMemPair) {
   const auto Op = IROp->C<IR::IROp_StoreMemPair>();
   const auto OpSize = IROp->Size;
-  const auto Addr = GuestAddress(GetReg(Op->Addr), Op->Offset);
+  const auto Addr = GuestAddress(GetReg(Op->Addr), static_cast<int32_t>(Op->Offset));
   const int64_t PairOffset = GuestBias() ? 0 : Op->Offset;
 
   if (Op->Class == IR::RegClass::GPR) {
