@@ -17,6 +17,8 @@ constexpr DispatchTableEntry OpDispatch_SecondaryModRMTables[] = {
   // REG /7
   {((3 << 3) | 0), 1, &OpDispatchBuilder::PermissionRestrictedOp},
   {((3 << 3) | 1), 1, &OpDispatchBuilder::RDTSCPOp},
+  // MONITORX/MWAITX: user-mode AMD hints; a no-op is a valid MWAITX that wakes immediately.
+  {((3 << 3) | 2), 2, &OpDispatchBuilder::NOPOp},
   {((3 << 3) | 4), 1, &OpDispatchBuilder::CLZeroOp},
 };
 
