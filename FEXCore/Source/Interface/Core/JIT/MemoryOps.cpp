@@ -912,21 +912,25 @@ DEF_OP(VLoadVectorMasked) {
 
   if (GuestBias()) {
     // AVX128 lowers a YMM masked load to two 128-bit operations.
-    if (OpSize != IR::OpSize::i128Bit || IROp->ElementSize != IR::OpSize::i64Bit) {
+    if (OpSize != IR::OpSize::i128Bit || (IROp->ElementSize != IR::OpSize::i32Bit && IROp->ElementSize != IR::OpSize::i64Bit)) {
       return RefuseGuestMemoryOp();
     }
 
     const auto Mask = GetVReg(Op->Mask);
     const auto Base = GetReg(Op->Addr);
     constexpr auto Size = ARMEmitter::Size::i64Bit;
-    constexpr auto Lane = ARMEmitter::SubRegSize::i64Bit;
-    constexpr uint64_t LaneBytes = 8;
+    const bool DwordLanes = IROp->ElementSize == IR::OpSize::i32Bit;
+    const uint64_t LaneBytes = IR::OpSizeToSize(IROp->ElementSize);
     constexpr uint64_t OutOfDomain = ~((1ULL << FEXCore::Context::Context::GuestDomainBits) - 1);
-    movi(Lane, VTMP1.Q(), 0);
+    movi(ARMEmitter::SubRegSize::i64Bit, VTMP1.Q(), 0);
     for (size_t Index = 0; Index < IR::NumElements(OpSize, IROp->ElementSize); ++Index) {
-      umov<Lane>(TMP1, Mask, Index);
+      if (DwordLanes) {
+        umov<ARMEmitter::SubRegSize::i32Bit>(TMP1, Mask, Index);
+      } else {
+        umov<ARMEmitter::SubRegSize::i64Bit>(TMP1, Mask, Index);
+      }
       ARMEmitter::ForwardLabel Skip;
-      (void)tbz(TMP1, 63, &Skip);
+      (void)tbz(TMP1, LaneBytes * 8 - 1, &Skip);
 
       const auto Address = ApplyMemOperand(OpSize, Base, TMP1, Op->Offset, Op->OffsetType, Op->OffsetScale);
       add(Size, TMP1, Address, Index * LaneBytes);
@@ -939,7 +943,11 @@ DEF_OP(VLoadVectorMasked) {
       udf(FEXCore::Context::Context::GuestOutOfDomainMarker);
       (void)Bind(&InDomain);
       orr(Size, TMP1, TMP1, CTX->GuestMemoryBase);
-      ld1<Lane>(VTMP1.Q(), Index, TMP1);
+      if (DwordLanes) {
+        ld1<ARMEmitter::SubRegSize::i32Bit>(VTMP1.Q(), Index, TMP1);
+      } else {
+        ld1<ARMEmitter::SubRegSize::i64Bit>(VTMP1.Q(), Index, TMP1);
+      }
       (void)Bind(&Skip);
     }
     mov(GetVReg(Node).Q(), VTMP1.Q());
@@ -1051,7 +1059,7 @@ DEF_OP(VStoreVectorMasked) {
 
   if (GuestBias()) {
     // AVX128 lowers a YMM masked store to two 128-bit operations.
-    if (OpSize != IR::OpSize::i128Bit || IROp->ElementSize != IR::OpSize::i64Bit) {
+    if (OpSize != IR::OpSize::i128Bit || (IROp->ElementSize != IR::OpSize::i32Bit && IROp->ElementSize != IR::OpSize::i64Bit)) {
       return RefuseGuestMemoryOp();
     }
 
@@ -1059,13 +1067,17 @@ DEF_OP(VStoreVectorMasked) {
     const auto Data = GetVReg(Op->Data);
     const auto Base = GetReg(Op->Addr);
     constexpr auto Size = ARMEmitter::Size::i64Bit;
-    constexpr auto Lane = ARMEmitter::SubRegSize::i64Bit;
-    constexpr uint64_t LaneBytes = 8;
+    const bool DwordLanes = IROp->ElementSize == IR::OpSize::i32Bit;
+    const uint64_t LaneBytes = IR::OpSizeToSize(IROp->ElementSize);
     constexpr uint64_t OutOfDomain = ~((1ULL << FEXCore::Context::Context::GuestDomainBits) - 1);
     for (size_t Index = 0; Index < IR::NumElements(OpSize, IROp->ElementSize); ++Index) {
-      umov<Lane>(TMP1, Mask, Index);
+      if (DwordLanes) {
+        umov<ARMEmitter::SubRegSize::i32Bit>(TMP1, Mask, Index);
+      } else {
+        umov<ARMEmitter::SubRegSize::i64Bit>(TMP1, Mask, Index);
+      }
       ARMEmitter::ForwardLabel Skip;
-      (void)tbz(TMP1, 63, &Skip);
+      (void)tbz(TMP1, LaneBytes * 8 - 1, &Skip);
 
       const auto Address = ApplyMemOperand(OpSize, Base, TMP1, Op->Offset, Op->OffsetType, Op->OffsetScale);
       add(Size, TMP1, Address, Index * LaneBytes);
@@ -1078,7 +1090,11 @@ DEF_OP(VStoreVectorMasked) {
       udf(FEXCore::Context::Context::GuestOutOfDomainMarker);
       (void)Bind(&InDomain);
       orr(Size, TMP1, TMP1, CTX->GuestMemoryBase);
-      st1<Lane>(Data.Q(), Index, TMP1);
+      if (DwordLanes) {
+        st1<ARMEmitter::SubRegSize::i32Bit>(Data.Q(), Index, TMP1);
+      } else {
+        st1<ARMEmitter::SubRegSize::i64Bit>(Data.Q(), Index, TMP1);
+      }
       (void)Bind(&Skip);
     }
     return;
