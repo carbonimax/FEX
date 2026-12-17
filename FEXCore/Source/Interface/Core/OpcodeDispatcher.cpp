@@ -3273,6 +3273,38 @@ void OpDispatchBuilder::MOVSOp(OpcodeArgs) {
   // RA now can handle these to be here, to avoid DF accesses
   const auto Size = OpSizeFromSrc(Op);
 
+  if (CTX->GuestMemoryBase != 0 && Size == OpSize::i64Bit && (Op->Flags & X86Tables::DecodeFlags::FLAG_REP_PREFIX)) {
+    // Use the biased scalar memory ops and commit progress after each completed qword.
+    CalculateDeferredFlags();
+    auto Loop = CreateNewCodeBlockAfter(GetCurrentBlock());
+    auto Done = CreateNewCodeBlockAfter(Loop);
+    CondJump(LoadGPRRegister(X86State::REG_RCX), Loop, Done);
+
+    SetCurrentCodeBlock(Loop);
+    StartNewBlock();
+    auto Src = LoadGPRRegister(X86State::REG_RSI);
+    auto Dst = LoadGPRRegister(X86State::REG_RDI);
+    auto SrcAddr = AppendSegmentOffset(Src, Op->Flags, X86Tables::DecodeFlags::FLAG_DS_PREFIX);
+    auto DstAddr = AppendSegmentOffset(Dst, 0, X86Tables::DecodeFlags::FLAG_ES_PREFIX, true);
+    if (CTX->IsMemcpyAtomicTSOEnabled()) {
+      auto Value = _LoadMemTSO(RegClass::GPR, Size, SrcAddr, Invalid(), OpSize::i8Bit, MemOffsetType::SXTX, 1);
+      _StoreMemTSO(RegClass::GPR, Size, Value, DstAddr, Invalid(), OpSize::i8Bit, MemOffsetType::SXTX, 1);
+    } else {
+      auto Value = _LoadMem(RegClass::GPR, Size, SrcAddr, Invalid(), OpSize::i8Bit, MemOffsetType::SXTX, 1);
+      _StoreMem(RegClass::GPR, Size, Value, DstAddr, Invalid(), OpSize::i8Bit, MemOffsetType::SXTX, 1);
+    }
+
+    auto Count = Sub(Size, LoadGPRRegister(X86State::REG_RCX), 1);
+    StoreGPRRegister(X86State::REG_RCX, Count);
+    StoreGPRRegister(X86State::REG_RSI, OffsetByDir(Src, 8));
+    StoreGPRRegister(X86State::REG_RDI, OffsetByDir(Dst, 8));
+    CondJump(Count, Loop, Done);
+
+    SetCurrentCodeBlock(Done);
+    StartNewBlock();
+    return;
+  }
+
   if (Op->Flags & (FEXCore::X86Tables::DecodeFlags::FLAG_REP_PREFIX | FEXCore::X86Tables::DecodeFlags::FLAG_REPNE_PREFIX)) {
     auto SrcAddr = LoadGPRRegister(X86State::REG_RSI);
     auto DstAddr = LoadGPRRegister(X86State::REG_RDI);
