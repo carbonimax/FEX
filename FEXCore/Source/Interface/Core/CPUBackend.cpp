@@ -10,6 +10,11 @@
 #include <FEXCore/Utils/PrctlUtils.h>
 
 #include <cstdint>
+#ifdef __APPLE__
+#include <pthread.h>
+#include <signal.h>
+#include <unistd.h>
+#endif
 
 namespace FEXCore {
 namespace CPU {
@@ -307,8 +312,38 @@ namespace CPU {
   }
 
   CPUBackend::~CPUBackend() = default;
+#ifdef __APPLE__
+  namespace {
+    class CodeBufferSignalGuard final {
+    public:
+      explicit CodeBufferSignalGuard(int Signal) : Active(Signal != 0) {
+        if (!Active) return;
+        sigset_t Mask;
+        if (sigemptyset(&Mask) != 0 || sigaddset(&Mask, Signal) != 0 || pthread_sigmask(SIG_BLOCK, &Mask, &Previous) != 0) _exit(74);
+      }
+      ~CodeBufferSignalGuard() {
+        if (Active && pthread_sigmask(SIG_SETMASK, &Previous, nullptr) != 0) _exit(74);
+      }
+      CodeBufferSignalGuard(const CodeBufferSignalGuard&) = delete;
+      CodeBufferSignalGuard& operator=(const CodeBufferSignalGuard&) = delete;
+    private:
+      bool Active;
+      sigset_t Previous {};
+    };
+  }
+
+  bool CPUBackend::ConfigureCodeBufferSignalMask(int Signal) {
+    if (!pthread_equal(CodeBufferOwner, pthread_self()) || CodeBufferSignal != 0 || Signal <= 0 || Signal >= NSIG || Signal == SIGKILL || Signal == SIGSTOP || Signal == SIGSEGV || Signal == SIGBUS || Signal == SIGILL || Signal == SIGFPE || Signal == SIGTRAP) return false;
+    CodeBufferSignal = Signal;
+    return true;
+  }
+#endif
 
   auto CPUBackend::AcquireNewSharedCodeBuffer() -> CodeBuffer* {
+#ifdef __APPLE__
+    const CodeBufferSignalGuard SignalGuard(CodeBufferSignal);
+    if (CodeBufferSignal && !pthread_equal(CodeBufferOwner, pthread_self())) _exit(74);
+#endif
     auto PrevCodeBuffer = CurrentCodeBuffer;
 
     // Resize the code buffer and reallocate our code size
@@ -330,6 +365,10 @@ namespace CPU {
   }
 
   fextl::shared_ptr<CodeBuffer> CPUBackend::CheckCodeBufferUpdate() {
+#ifdef __APPLE__
+    const CodeBufferSignalGuard SignalGuard(CodeBufferSignal);
+    if (CodeBufferSignal && !pthread_equal(CodeBufferOwner, pthread_self())) _exit(74);
+#endif
     auto NewCodeBuffer = SharedCodeBuffers.GetLatest();
     if (CurrentCodeBuffer != NewCodeBuffer) {
       RegisterForSignalHandler(CurrentCodeBuffer);

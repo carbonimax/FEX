@@ -19,6 +19,9 @@ $end_info$
 
 #include <cstdint>
 #include <span>
+#ifdef __APPLE__
+#include <pthread.h>
+#endif
 
 namespace FEXCore::CPU {
 union Relocation;
@@ -132,6 +135,9 @@ namespace CPU {
     virtual void ClearRelocations() {}
 
     bool IsAddressInCodeBuffer(uintptr_t Address) const;
+#ifdef __APPLE__
+    bool ConfigureCodeBufferSignalMask(int Signal);
+#endif
 
     // Updates the CodeBuffer if needed and returns a reference to the old one.
     // The returned reference should be kept alive carefully to avoid early deletion of resources.
@@ -160,6 +166,10 @@ namespace CPU {
 
   private:
     void RegisterForSignalHandler(fextl::shared_ptr<CodeBuffer>);
+#ifdef __APPLE__
+    const pthread_t CodeBufferOwner {pthread_self()};
+    int CodeBufferSignal {};
+#endif
   };
 
 } // namespace CPU

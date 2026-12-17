@@ -56,6 +56,12 @@ bool FEXCore::Context::ContextImpl::IsAddressInCodeBuffer(FEXCore::Core::Interna
   return Thread->CPUBackend->IsAddressInCodeBuffer(Address) || CodeCache.IsAddressInMappedCodeBuffer(Address);
 }
 
+#ifdef __APPLE__
+bool ContextImpl::ConfigureCodeBufferSignalMask(FEXCore::Core::InternalThreadState* Thread, int Signal) {
+  return Thread && Thread->CPUBackend && Thread->CPUBackend->ConfigureCodeBufferSignalMask(Signal);
+}
+#endif
+
 bool FEXCore::Context::ContextImpl::RequiresRelocatableConstants() const {
   // Support relocation when generating a cache or when generating reference code for validation
   return CodeCache.IsGeneratingCache || FEXCore::Config::Get_ENABLECODECACHEVALIDATION() || DiskCache.IsWritingDiskCache();

@@ -157,6 +157,10 @@ public:
    * @return true if PC is inside the thread's code buffers.
    */
   FEX_DEFAULT_VISIBILITY virtual bool IsAddressInCodeBuffer(FEXCore::Core::InternalThreadState* Thread, uintptr_t Address) const = 0;
+#ifdef __APPLE__
+  // Owner pthread only, once before publishing Thread to the signal handler. Zero is the unconfigured default.
+  FEX_DEFAULT_VISIBILITY virtual bool ConfigureCodeBufferSignalMask(FEXCore::Core::InternalThreadState* Thread, int Signal) = 0;
+#endif
 
   /**
    * @brief Informs the context if hardware TSO is supported.
