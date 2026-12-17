@@ -1273,6 +1273,10 @@ void Arm64JITCore::Emulate128BitGather(IR::OpSize Size, IR::OpSize ElementSize, 
         lsl(ConvertSize(AddrSize), TempMemReg, WorkingReg, FEXCore::ilog2(OffsetScale));
       }
     }
+    if (GuestBias()) {
+      // The index is consumed: WorkingReg is free until the next element reloads it.
+      GuestToHost(TempMemReg, TempMemReg, WorkingReg);
+    }
 
     // Now that the address is calculated. Do the load.
     switch (ElementSize) {
@@ -1294,8 +1298,8 @@ void Arm64JITCore::Emulate128BitGather(IR::OpSize Size, IR::OpSize ElementSize, 
 }
 
 DEF_OP(VLoadVectorGatherMasked) {
-  if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+  if (GuestBias() && IROp->Size == IR::OpSize::i256Bit) {
+    return RefuseGuestMemoryOp(); // The ASIMD emulation below is 128-bit only.
   }
   const auto Op = IROp->C<IR::IROp_VLoadVectorGatherMasked>();
   const auto OpSize = IROp->Size;
@@ -1330,7 +1334,8 @@ DEF_OP(VLoadVectorGatherMasked) {
     !Op->VectorIndexHigh.IsInvalid() ? std::make_optional(GetVReg(Op->VectorIndexHigh)) : std::nullopt;
 
   ///< If the host supports SVE and the offset scale matches SVE limitations then it can do an SVE style load.
-  const bool SupportsSVELoad = (HostSupportsSVE128 || HostSupportsSVE256) &&
+  // Under the guest memory bias only the ASIMD emulation translates each element address.
+  const bool SupportsSVELoad = !GuestBias() && (HostSupportsSVE128 || HostSupportsSVE256) &&
                                (OffsetScale == 1 || OffsetScale == IR::OpSizeToSize(VectorIndexSize)) &&
                                VectorIndexSize == IROp->ElementSize && Op->AddrSize == IR::OpSize::i64Bit;
 
@@ -1400,9 +1405,6 @@ DEF_OP(VLoadVectorGatherMasked) {
 }
 
 DEF_OP(VLoadVectorGatherMaskedQPS) {
-  if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
-  }
   const auto Op = IROp->C<IR::IROp_VLoadVectorGatherMaskedQPS>();
 
   /// This instruction behaves similarly to the non-QPS version except for some STRICT limitations
@@ -1423,7 +1425,7 @@ DEF_OP(VLoadVectorGatherMaskedQPS) {
     !Op->VectorIndexHigh.IsInvalid() ? std::make_optional(GetVReg(Op->VectorIndexHigh)) : std::nullopt;
 
   ///< If the host supports SVE and the offset scale matches SVE limitations then it can do an SVE style load.
-  const bool SupportsSVELoad = HostSupportsSVE128 && (OffsetScale == 1 || OffsetScale == 4) && Op->AddrSize == IR::OpSize::i64Bit;
+  const bool SupportsSVELoad = !GuestBias() && HostSupportsSVE128 && (OffsetScale == 1 || OffsetScale == 4) && Op->AddrSize == IR::OpSize::i64Bit;
 
   if (SupportsSVELoad) {
     ARMEmitter::SVEModType ModType = ARMEmitter::SVEModType::MOD_NONE;
