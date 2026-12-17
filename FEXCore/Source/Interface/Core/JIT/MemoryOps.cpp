@@ -907,12 +907,44 @@ DEF_OP(LoadMemTSO) {
 }
 
 DEF_OP(VLoadVectorMasked) {
-  if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
-  }
-
   const auto Op = IROp->C<IR::IROp_VLoadVectorMasked>();
   const auto OpSize = IROp->Size;
+
+  if (GuestBias()) {
+    // AVX128 lowers a YMM masked load to two 128-bit operations.
+    if (OpSize != IR::OpSize::i128Bit || IROp->ElementSize != IR::OpSize::i64Bit) {
+      return RefuseGuestMemoryOp();
+    }
+
+    const auto Mask = GetVReg(Op->Mask);
+    const auto Base = GetReg(Op->Addr);
+    constexpr auto Size = ARMEmitter::Size::i64Bit;
+    constexpr auto Lane = ARMEmitter::SubRegSize::i64Bit;
+    constexpr uint64_t LaneBytes = 8;
+    constexpr uint64_t OutOfDomain = ~((1ULL << FEXCore::Context::Context::GuestDomainBits) - 1);
+    movi(Lane, VTMP1.Q(), 0);
+    for (size_t Index = 0; Index < IR::NumElements(OpSize, IROp->ElementSize); ++Index) {
+      umov<Lane>(TMP1, Mask, Index);
+      ARMEmitter::ForwardLabel Skip;
+      (void)tbz(TMP1, 63, &Skip);
+
+      const auto Address = ApplyMemOperand(OpSize, Base, TMP1, Op->Offset, Op->OffsetType, Op->OffsetScale);
+      add(Size, TMP1, Address, Index * LaneBytes);
+      // Check both ends of the active lane, without changing the live guest flags.
+      add(Size, TMP2, TMP1, LaneBytes - 1);
+      orr(Size, TMP2, TMP2, TMP1);
+      and_(Size, TMP2, TMP2, OutOfDomain);
+      ARMEmitter::ForwardLabel InDomain;
+      (void)cbz(Size, TMP2, &InDomain);
+      udf(FEXCore::Context::Context::GuestOutOfDomainMarker);
+      (void)Bind(&InDomain);
+      orr(Size, TMP1, TMP1, CTX->GuestMemoryBase);
+      ld1<Lane>(VTMP1.Q(), Index, TMP1);
+      (void)Bind(&Skip);
+    }
+    mov(GetVReg(Node).Q(), VTMP1.Q());
+    return;
+  }
 
   const auto Is256Bit = OpSize == IR::OpSize::i256Bit;
   LOGMAN_THROW_A_FMT(!Is256Bit || HostSupportsSVE256, "Need SVE256 support in order to use {} with 256-bit operation", __func__);
@@ -1014,11 +1046,43 @@ DEF_OP(VLoadVectorMasked) {
 }
 
 DEF_OP(VStoreVectorMasked) {
-  if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
-  }
   const auto Op = IROp->C<IR::IROp_VStoreVectorMasked>();
   const auto OpSize = IROp->Size;
+
+  if (GuestBias()) {
+    // AVX128 lowers a YMM masked store to two 128-bit operations.
+    if (OpSize != IR::OpSize::i128Bit || IROp->ElementSize != IR::OpSize::i64Bit) {
+      return RefuseGuestMemoryOp();
+    }
+
+    const auto Mask = GetVReg(Op->Mask);
+    const auto Data = GetVReg(Op->Data);
+    const auto Base = GetReg(Op->Addr);
+    constexpr auto Size = ARMEmitter::Size::i64Bit;
+    constexpr auto Lane = ARMEmitter::SubRegSize::i64Bit;
+    constexpr uint64_t LaneBytes = 8;
+    constexpr uint64_t OutOfDomain = ~((1ULL << FEXCore::Context::Context::GuestDomainBits) - 1);
+    for (size_t Index = 0; Index < IR::NumElements(OpSize, IROp->ElementSize); ++Index) {
+      umov<Lane>(TMP1, Mask, Index);
+      ARMEmitter::ForwardLabel Skip;
+      (void)tbz(TMP1, 63, &Skip);
+
+      const auto Address = ApplyMemOperand(OpSize, Base, TMP1, Op->Offset, Op->OffsetType, Op->OffsetScale);
+      add(Size, TMP1, Address, Index * LaneBytes);
+      // Check both ends of the active lane, without changing the live guest flags.
+      add(Size, TMP2, TMP1, LaneBytes - 1);
+      orr(Size, TMP2, TMP2, TMP1);
+      and_(Size, TMP2, TMP2, OutOfDomain);
+      ARMEmitter::ForwardLabel InDomain;
+      (void)cbz(Size, TMP2, &InDomain);
+      udf(FEXCore::Context::Context::GuestOutOfDomainMarker);
+      (void)Bind(&InDomain);
+      orr(Size, TMP1, TMP1, CTX->GuestMemoryBase);
+      st1<Lane>(Data.Q(), Index, TMP1);
+      (void)Bind(&Skip);
+    }
+    return;
+  }
 
   const auto Is256Bit = OpSize == IR::OpSize::i256Bit;
   LOGMAN_THROW_A_FMT(!Is256Bit || HostSupportsSVE256, "Need SVE256 support in order to use {} with 256-bit operation", __func__);
@@ -1777,6 +1841,10 @@ DEF_OP(StoreMem) {
   if (GuestBias() && OpSize == IR::OpSize::i256Bit) {
     return RefuseGuestMemoryOp();
   }
+  // Without TSO emulation, keep x86 store-store order so data is visible before a published pointer or index.
+  if (!CTX->Config.TSOEnabled) {
+    dmb(ARMEmitter::BarrierScope::ISHST);
+  }
   const auto MemReg = GuestAddress(OpSize, GetReg(Op->Addr), Op->Offset, Op->OffsetType, Op->OffsetScale);
   const auto MemSrc = GenerateMemOperand(OpSize, MemReg, GuestBias() ? IR::OrderedNodeWrapper::WrapOffset(0) : Op->Offset, Op->OffsetType,
                                          Op->OffsetScale);
@@ -1898,6 +1966,10 @@ DEF_OP(StoreMemPair) {
   const auto OpSize = IROp->Size;
   const auto Addr = GuestAddress(GetReg(Op->Addr), static_cast<int32_t>(Op->Offset));
   const int64_t PairOffset = GuestBias() ? 0 : Op->Offset;
+  // Same store-store order as StoreMem when TSO emulation is off.
+  if (!CTX->Config.TSOEnabled) {
+    dmb(ARMEmitter::BarrierScope::ISHST);
+  }
 
   if (Op->Class == IR::RegClass::GPR) {
     const auto Src1 = GetZeroableReg(Op->Value1);
