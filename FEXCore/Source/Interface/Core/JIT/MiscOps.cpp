@@ -358,7 +358,7 @@ DEF_OP(GuestMemoryRefuse) {
 
 DEF_OP(MonoBackpatcherWrite) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+    return RefuseGuestMemoryOp(); // not translated
   }
   auto Op = IROp->C<IR::IROp_MonoBackpatcherWrite>();
 

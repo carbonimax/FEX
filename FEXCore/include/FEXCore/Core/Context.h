@@ -179,7 +179,7 @@ public:
   FEX_DEFAULT_VISIBILITY virtual void EnableExitOnHLT() = 0;
 
   /**
-   * @brief Uniform guest-to-host address bias (A336/J5.1 prototype, single guest thread).
+   * @brief Uniform guest-to-host address bias (single guest thread).
    *
    * With a non-zero Base, every guest memory access made by JIT code to guest address G goes to host address G | Base,
    * after checking that G lies in the guest domain [0, 1 << GuestDomainBits); an out-of-domain access traps (udf

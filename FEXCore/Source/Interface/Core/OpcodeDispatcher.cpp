@@ -4250,7 +4250,7 @@ void OpDispatchBuilder::UpdatePrefixFromSegment(Ref Segment, uint32_t SegmentReg
   auto SegmentOffset = _And(OpSize::i32Bit, Segment, _Constant(0xfff8));
   Ref SegmentBase = _LoadContextGPRIndexed(GDT, OpSize::i64Bit, offsetof(FEXCore::Core::CPUState, segment_arrays[0]), 8);
   if (CTX->GuestMemoryBase != 0) {
-    // A336/J5.1: the GDT is host memory; a biased LoadMem would read the guest arena instead. Trap explicitly.
+    // the GDT is host memory; a biased LoadMem would read the guest arena instead. Trap explicitly.
     _GuestMemoryRefuse();
   }
   Ref NewSegment = _LoadMemGPR(OpSize::i64Bit, SegmentBase, SegmentOffset, OpSize::i8Bit, MemOffsetType::UXTW, 1);

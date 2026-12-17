@@ -284,7 +284,7 @@
       },
       "GuestMemoryRefuse": {
         "HasSideEffects": true,
-        "Desc": ["A336/J5.1: traps (udf GuestUnsupportedMarker) where an access to host memory would otherwise be",
+        "Desc": ["Traps (udf GuestUnsupportedMarker) where an access to host memory would otherwise be",
                  "translated by the guest memory bias (e.g. segment descriptor loads from the host GDT)"]
       },
       "Yield": {

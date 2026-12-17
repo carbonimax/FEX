@@ -1637,7 +1637,7 @@ DEF_OP(Push) {
   const auto Dst = GetReg(Node);
 
   if (GuestBias()) {
-    // A336/J5.1: the stack pointer stays a guest value; only the store goes through the bias.
+    // the stack pointer stays a guest value; only the store goes through the bias.
     const auto SPSize = IROp->Size == IR::OpSize::i64Bit ? ARMEmitter::Size::i64Bit : ARMEmitter::Size::i32Bit;
     sub(SPSize, TMP2, AddrSrc, ValueSize);
     GuestToHost(TMP1, TMP2, TMP1);
@@ -1913,7 +1913,7 @@ DEF_OP(StoreMem) {
 
 DEF_OP(StoreMemX87SVEOptPredicate) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+    return RefuseGuestMemoryOp(); // not translated
   }
   const auto Op = IROp->C<IR::IROp_StoreMemX87SVEOptPredicate>();
   const auto Predicate = PRED_X87_SVEOPT;
@@ -1947,7 +1947,7 @@ DEF_OP(StoreMemX87SVEOptPredicate) {
 
 DEF_OP(LoadMemX87SVEOptPredicate) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+    return RefuseGuestMemoryOp(); // not translated
   }
   const auto Op = IROp->C<IR::IROp_LoadMemX87SVEOptPredicate>();
   const auto Dst = GetVReg(Node);
@@ -2089,7 +2089,7 @@ DEF_OP(StoreMemTSO) {
 
 DEF_OP(MemSet) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+    return RefuseGuestMemoryOp(); // not translated
   }
   const auto Op = IROp->C<IR::IROp_MemSet>();
 
@@ -2327,7 +2327,7 @@ DEF_OP(MemSet) {
 
 DEF_OP(MemCpy) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+    return RefuseGuestMemoryOp(); // not translated
   }
   const auto Op = IROp->C<IR::IROp_MemCpy>();
 
@@ -2689,7 +2689,7 @@ DEF_OP(CacheLineClean) {
 
 DEF_OP(CacheLineZero) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: not translated in J5.1
+    return RefuseGuestMemoryOp(); // not translated
   }
   auto Op = IROp->C<IR::IROp_CacheLineZero>();
 

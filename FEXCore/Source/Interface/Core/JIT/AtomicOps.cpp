@@ -22,7 +22,7 @@ DEF_OP(CASPair) {
   auto Desired1 = GetReg(Op->DesiredHi);
   auto MemSrc = GetReg(Op->Addr);
   if (GuestBias()) {
-    // A336: TMP1/TMP2 serve unpaired Desired, TMP3/TMP4 unpaired results; translate through one the op leaves free.
+    // TMP1/TMP2 serve unpaired Desired, TMP3/TMP4 unpaired results; translate through one the op leaves free.
     const bool DesiredPaired = !(Desired1.Idx() != (Desired0.Idx() + 1) || Desired0.Idx() & 1);
     const bool DstPaired = !(Dst1.Idx() != (Dst0.Idx() + 1) || Dst0.Idx() & 1);
     if (!CTX->HostFeatures.SupportsAtomics || (!DesiredPaired && !DstPaired)) {
@@ -111,7 +111,7 @@ DEF_OP(CAS) {
   auto Expected = GetReg(Op->Expected);
   auto Desired = GetReg(Op->Desired);
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Dst = GetReg(Node);
@@ -161,7 +161,7 @@ DEF_OP(AtomicSwap) {
                                                                                                                                  "size");
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
@@ -190,7 +190,7 @@ DEF_OP(AtomicFetchAdd) {
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
@@ -214,7 +214,7 @@ DEF_OP(AtomicFetchSub) {
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
@@ -239,7 +239,7 @@ DEF_OP(AtomicFetchAnd) {
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
@@ -264,7 +264,7 @@ DEF_OP(AtomicFetchCLR) {
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
@@ -288,7 +288,7 @@ DEF_OP(AtomicFetchOr) {
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
@@ -312,7 +312,7 @@ DEF_OP(AtomicFetchXor) {
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
   auto Src = GetReg(Op->Value);
@@ -336,7 +336,7 @@ DEF_OP(AtomicFetchNeg) {
   const auto SubEmitSize = ConvertSubRegSize8(IROp->Size);
 
   if (GuestBias() && !CTX->HostFeatures.SupportsAtomics) {
-    return RefuseGuestMemoryOp(); // A336: LL/SC fallback not translated
+    return RefuseGuestMemoryOp(); // LL/SC fallback not translated
   }
   auto MemSrc = GuestAddress(GetReg(Op->Addr), 0);
 

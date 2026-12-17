@@ -292,7 +292,7 @@ DEF_OP(Syscall) {
 
 DEF_OP(Thunk) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: host thunks read guest memory in C++; not translated in J5.1
+    return RefuseGuestMemoryOp(); // host thunks read guest memory in C++; not translated
   }
   auto Op = IROp->C<IR::IROp_Thunk>();
   // Arguments are passed as follows:
@@ -325,7 +325,7 @@ DEF_OP(Thunk) {
 
 DEF_OP(ValidateCode) {
   if (GuestBias()) {
-    return RefuseGuestMemoryOp(); // A336: SMC validation reads guest code; not translated in J5.1
+    return RefuseGuestMemoryOp(); // SMC validation reads guest code; not translated
   }
   auto Op = IROp->C<IR::IROp_ValidateCode>();
   auto Base = GetReg(Op->Address).X();

@@ -470,7 +470,7 @@ public:
     return Valid;
   }
 
-  // A336/J5.1: guest-to-host bias, 0 = guest VA == host VA (see FEXCore::Context::Context::SetGuestMemoryBase).
+  // Guest-to-host bias, 0 = guest VA == host VA (see FEXCore::Context::Context::SetGuestMemoryBase).
   uint64_t GuestMemoryBase {0};
 
   bool ExitOnHLTEnabled() const {
